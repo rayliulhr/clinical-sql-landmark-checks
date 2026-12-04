@@ -7,6 +7,7 @@ from pathlib import Path
 import duckdb
 
 from analysis.cohort_check import write_kaplan_meier
+from analysis.plot_sensitivity import write_sensitivity_figure
 from download_data import download_demo
 from pipeline import EXPECTED_LAB_MAP, run_sql
 
@@ -36,6 +37,21 @@ EXPORTS = {
         SELECT lab_name, minutes_drawn_before_landmark, minutes_stored_after_landmark
         FROM summary_first_pending
         ORDER BY lab_name, minutes_drawn_before_landmark
+    """,
+    "summary_landmark_sensitivity": """
+        SELECT *
+        FROM summary_landmark_sensitivity
+        ORDER BY landmark_hours
+    """,
+    "summary_landmark_by_lab": """
+        SELECT *
+        FROM summary_landmark_by_lab
+        ORDER BY landmark_hours, lab_name
+    """,
+    "summary_reporting_delay": """
+        SELECT *
+        FROM summary_reporting_delay
+        ORDER BY CASE WHEN lab_name = 'all' THEN 0 ELSE 1 END, lab_name
     """,
     "cohort": "SELECT * FROM cohort ORDER BY hadm_id",
     "cohort_screen": "SELECT * FROM cohort_screen ORDER BY hadm_id",
@@ -126,12 +142,36 @@ def main() -> None:
         run_sql(con, SQL_DIR)
         check_lab_map(con)
         check_screen_adds_up(con)
+        check_sensitivity_matches_48h(con)
         for name, query in EXPORTS.items():
             export_query(con, query, RESULTS / f"{name}.csv")
         write_kaplan_meier(con, RESULTS / "km_overall.csv")
+        write_sensitivity_figure(con, RESULTS / "landmark_sensitivity.png")
         _print_summary(con)
     finally:
         con.close()
+
+
+def check_sensitivity_matches_48h(con) -> None:
+    """The 48 hour sensitivity row is the same check as the main last window."""
+    row = con.execute(
+        """
+        SELECT
+          s.n_included,
+          c.n_included,
+          s.n_drawn_by_charttime,
+          t.n_drawn_by_charttime,
+          s.n_not_stored_by_landmark,
+          t.n_not_stored_by_landmark
+        FROM summary_landmark_sensitivity AS s
+        CROSS JOIN summary_cohort AS c
+        CROSS JOIN summary_timing_shift AS t
+        WHERE s.landmark_hours = 48
+          AND t.window_name = 'last'
+        """
+    ).fetchone()
+    if row is None or row[0] != row[1] or row[2] != row[3] or row[4] != row[5]:
+        raise SystemExit(f"48 hour sensitivity does not match the main last-draw count: {row}")
 
 
 def _print_summary(con) -> None:
@@ -171,6 +211,24 @@ def _print_summary(con) -> None:
             f"were not stored by the landmark "
             f"({admissions} {noun})."
         )
+    landmarks = con.execute(
+        """
+        SELECT landmark_hours, n_included, n_drawn_by_charttime, n_not_stored_by_landmark
+        FROM summary_landmark_sensitivity
+        ORDER BY landmark_hours
+        """
+    ).fetchall()
+    for hours, included, drawn, pending in landmarks:
+        print(f"{hours} h: {pending} of {drawn} not stored yet ({included} stays).")
+    delays = con.execute(
+        """
+        SELECT lab_name, n_results, q25_hours, median_hours, q75_hours, iqr_hours
+        FROM summary_reporting_delay
+        ORDER BY CASE WHEN lab_name = 'all' THEN 0 ELSE 1 END, lab_name
+        """
+    ).fetchall()
+    for lab, n, q25, med, q75, iqr in delays:
+        print(f"delay {lab}: n={n} median={med}h IQR={iqr}h ({q25} to {q75})")
 
 
 if __name__ == "__main__":

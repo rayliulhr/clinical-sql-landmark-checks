@@ -1,0 +1,16 @@
+landmark_hours,lab_name,n_drawn_by_charttime,n_not_stored_by_landmark
+24,creatinine,218,16
+24,hemoglobin,218,11
+24,lactate,87,0
+24,platelets,218,12
+24,sodium,219,16
+48,creatinine,213,15
+48,hemoglobin,212,8
+48,lactate,98,0
+48,platelets,212,9
+48,sodium,213,15
+72,creatinine,183,11
+72,hemoglobin,184,6
+72,lactate,98,0
+72,platelets,184,6
+72,sodium,183,10

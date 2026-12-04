@@ -1,0 +1,4 @@
+landmark_hours,n_included,n_patients,n_drawn_by_charttime,n_not_stored_by_landmark,n_admissions_with_pending_result
+24,245,100,960,55,19
+48,220,99,948,47,16
+72,188,89,832,33,11
