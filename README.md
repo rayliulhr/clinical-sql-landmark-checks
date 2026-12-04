@@ -26,6 +26,22 @@ The other latest-draw rows were 735 with a result stored and a single number tha
 | Sodium | 166 | 15 | 32 | 7 |
 | Lactate | 57 | 0 | 41 | 122 |
 
+## The same check at 24 and 72 hours
+
+Forty-eight hours is one choice of landmark. I ran the same last-draw rule at 24, 48, and 72 hours. The cohort changes with the clock, because the stay has to be open and the patient alive at that hour. That leaves 245 admissions from all 100 patients at 24 hours, the 220 admissions from 99 patients at 48 hours, and 188 admissions from 89 patients at 72 hours.
+
+Of the labs drawn by that hour, the ones not yet stored are 55 of 960 at 24 hours, 47 of 948 at 48 hours, and 33 of 832 at 72 hours. The 48 hour pair is the main count above. The share shrinks a little as the landmark moves later, and it is still there at 72 hours. Lactate is 0 of 87, 0 of 98, and 0 of 98 at those three hours. Creatinine, hemoglobin, platelets, and sodium account for every pending row.
+
+![Percent of last draws not stored yet at 24, 48, and 72 hours](results/landmark_sensitivity.png)
+
+A result that is still out at 48 hours can be in the chart by 72, and a sample drawn between those hours can be new and still pending. The three bars are different sets of stays and labs.
+
+## How long a result takes to be entered
+
+`results/summary_reporting_delay.csv` is the wait from `charttime` to `storetime` for every admission-linked row of these five items, whether or not the stay is in the 48 hour cohort. There are 9,834 results, and none were stored before the draw. The median wait is 1.08 hours. The middle half, the 25th percentile to the 75th, runs from 0.7 to 1.55 hours, so the interquartile range is 0.85 hours.
+
+Creatinine and sodium share a median of 1.33 hours (IQR 0.77, from 1.03 to 1.8). Hemoglobin is 0.83 hours (IQR 0.73) and platelets 0.85 (IQR 0.75). Lactate is 0.05 hours, about 3 minutes, and its middle half sits between 0.03 and 0.07 hours. In this file every lactate drawn by 24, 48, or 72 hours was already stored. These quartiles describe the reporting time of the item. They are not limited to the rows that happen to cross a landmark.
+
 A line I would put on a CV: Wrote SQL (DuckDB) cohort and lab-availability checks on the public MIMIC-IV demo, with tests on a fictional fixture; reporting time moved 47 of 948 labs out of the 48-hour landmark window.
 
 These counts describe one public 100-patient demo. They do not validate a model, and they are not a real-world evidence study.
@@ -44,7 +60,7 @@ python -m pytest
 
 ## What is in the repository
 
-`download_data.py` fetches the files. `run.py` is the pipeline. `sql/01_cohort.sql` builds the cohort. `sql/02_lab_windows.sql` uses `row_number` to keep the first and last draw at or before the landmark. `sql/03_review_rows.sql` cross joins every included admission to the five labs and both windows, then left joins the draws, so a missing lab remains a row. `sql/04_summary.sql` counts how many charttime-available labs change when `storetime` is used. `analysis/cohort_check.py` turns the follow-up times into the Kaplan-Meier file. `schema/` has the column list and a short data dictionary. `tests/fixtures/` holds the made-up admissions, and `tests/test_fixture.py` has the expected status of each row, written out by hand.
+`download_data.py` fetches the files. `run.py` is the pipeline. `sql/01_cohort.sql` builds the cohort. `sql/02_lab_windows.sql` uses `row_number` to keep the first and last draw at or before the landmark. `sql/03_review_rows.sql` cross joins every included admission to the five labs and both windows, then left joins the draws, so a missing lab remains a row. `sql/04_summary.sql` counts how many charttime-available labs change when `storetime` is used. `sql/05_landmark_sensitivity.sql` repeats the last-draw check at 24, 48, and 72 hours. `sql/06_reporting_delay.sql` takes the median and interquartile range of the draw-to-entry wait for each lab. `analysis/cohort_check.py` turns the follow-up times into the Kaplan-Meier file, and `analysis/plot_sensitivity.py` writes the bar chart. `schema/` has the column list and a short data dictionary. `docs/interview-notes.md` walks through the joins, the window functions, and the cases the tests are meant to catch. `tests/fixtures/` holds the made-up admissions, and `tests/test_fixture.py` has the expected status of each row, written out by hand.
 
 The fixture has seven admissions. Four stay in the cohort: one with stored labs and two creatinine values on the later day, one in-hospital death whose death timestamp is after discharge, one stay that is still open at day 30, and one 18-year-old with a platelet result that was never stored and a creatinine stored after the landmark. Three stay out: a 17-year-old, a death at 12 hours, and a discharge at 24 hours. A urine creatinine, a lab with no admission id, and labs drawn after the landmark are in the file and are not selected.
 

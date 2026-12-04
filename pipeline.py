@@ -7,6 +7,8 @@ SQL_FILES = (
     "02_lab_windows.sql",
     "03_review_rows.sql",
     "04_summary.sql",
+    "05_landmark_sensitivity.sql",
+    "06_reporting_delay.sql",
 )
 
 # Labels below are the d_labitems text for these itemids in MIMIC-IV demo 2.2.

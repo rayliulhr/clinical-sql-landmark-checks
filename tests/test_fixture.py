@@ -32,6 +32,7 @@ import duckdb
 import pytest
 
 from analysis.cohort_check import kaplan_meier, write_kaplan_meier
+from analysis.plot_sensitivity import write_sensitivity_figure
 from pipeline import EXPECTED_LAB_MAP, run_sql
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -351,12 +352,112 @@ def test_first_pending_rows_record_the_gap(db):
     ]
 
 
+def test_landmark_sensitivity_on_the_fixture(db):
+    # 24 h drops the later draws, so only four labs are in and one platelet
+    # storetime is null. 48 h is the main result (9 drawn, 3 not stored).
+    # By 72 h the lactate and the late creatinine have been stored, and the
+    # null platelet storetime is still pending.
+    counts = {
+        hours: (included, drawn, pending)
+        for hours, included, drawn, pending in db.execute(
+            """
+            SELECT landmark_hours, n_included, n_drawn_by_charttime, n_not_stored_by_landmark
+            FROM summary_landmark_sensitivity
+            ORDER BY landmark_hours
+            """
+        ).fetchall()
+    }
+    assert counts[24] == (4, 4, 1)
+    assert counts[48] == (4, 9, 3)
+    assert counts[72] == (4, 9, 1)
+
+    main = db.execute(
+        """
+        SELECT n_drawn_by_charttime, n_not_stored_by_landmark
+        FROM summary_timing_shift
+        WHERE window_name = 'last'
+        """
+    ).fetchone()
+    assert (counts[48][1], counts[48][2]) == tuple(main)
+
+    lactate = dict(
+        db.execute(
+            """
+            SELECT landmark_hours, status
+            FROM sensitivity_review
+            WHERE hadm_id = 1002 AND lab_name = 'lactate'
+            """
+        ).fetchall()
+    )
+    assert lactate == {24: "no_record", 48: "drawn_not_reported", 72: "available"}
+
+    sodium = dict(
+        db.execute(
+            """
+            SELECT landmark_hours, status
+            FROM sensitivity_review
+            WHERE hadm_id = 1001 AND lab_name = 'sodium'
+            """
+        ).fetchall()
+    )
+    # At 72 h the later sodium on the same calendar day enters the window,
+    # so a day that looked unique at 48 h becomes a conflict.
+    assert sodium == {24: "no_record", 48: "available", 72: "conflicting_same_day"}
+
+    by_lab = {
+        (hours, lab): (drawn, pending)
+        for hours, lab, drawn, pending in db.execute(
+            """
+            SELECT landmark_hours, lab_name, n_drawn_by_charttime, n_not_stored_by_landmark
+            FROM summary_landmark_by_lab
+            """
+        ).fetchall()
+    }
+    assert by_lab[(24, "platelets")] == (1, 1)
+    assert by_lab[(24, "lactate")] == (0, 0)
+    assert by_lab[(48, "creatinine")] == (2, 1)
+    assert by_lab[(72, "creatinine")] == (2, 0)
+    assert by_lab[(72, "platelets")] == (2, 1)
+
+
+def test_reporting_delay_quartiles_on_the_fixture(db):
+    rows = {
+        lab: (n, neg, float(q25), float(median), float(q75), float(iqr))
+        for lab, n, neg, q25, median, q75, iqr in db.execute(
+            """
+            SELECT lab_name, n_results, n_stored_before_draw,
+                   q25_hours, median_hours, q75_hours, iqr_hours
+            FROM summary_reporting_delay
+            """
+        ).fetchall()
+    }
+    # Sorted creatinine delays are five 2 hour gaps and one 24 hour gap.
+    # The quartiles stay at 2 hours. The 24 hour gap is outside the IQR.
+    assert rows["creatinine"] == (6, 0, 2.0, 2.0, 2.0, 0.0)
+    assert rows["hemoglobin"] == (3, 0, 2.0, 2.0, 2.0, 0.0)
+    assert rows["platelets"] == (1, 0, 1.0, 1.0, 1.0, 0.0)
+    # Sodium delays 0, 1, 1, 1 hours. q25 interpolates to 0.75.
+    assert rows["sodium"] == (4, 0, 0.75, 1.0, 1.0, 0.25)
+    # Lactate delays 1 and 12 hours.
+    assert rows["lactate"] == (2, 0, 3.75, 6.5, 9.25, 5.5)
+    # All 16 measured delays. The null platelet storetime is not in this table.
+    assert rows["all"] == (16, 0, 1.0, 2.0, 2.0, 1.0)
+
+
 def test_kaplan_meier_on_the_fixture_cohort(db, tmp_path):
     curve = write_kaplan_meier(db, tmp_path / "km.csv")
     assert [(row["time_minutes"], row["n_at_risk"], row["n_deaths"], row["survival"]) for row in curve] == [
         (0, 4, 0, "1.000000"),
         (2160, 4, 1, "0.750000"),
     ]
+
+
+def test_sensitivity_figure_writes_a_png(db, tmp_path):
+    dest = tmp_path / "landmark_sensitivity.png"
+    write_sensitivity_figure(db, dest)
+    payload = dest.read_bytes()
+    assert payload[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(payload) > 1000
 
 
 def test_kaplan_meier_drops_people_censored_before_a_later_death():
