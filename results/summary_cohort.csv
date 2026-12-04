@@ -1,0 +1,2 @@
+n_patients_in_source,n_admissions_in_source,n_under_18,n_died_by_landmark,n_left_by_landmark,n_included,n_patients,n_patients_with_more_than_one_included_admission,n_death_by_day30,n_censored_discharge,n_censored_day30,n_death_timestamp_after_discharge
+100,275,0,2,53,220,99,41,12,204,4,3

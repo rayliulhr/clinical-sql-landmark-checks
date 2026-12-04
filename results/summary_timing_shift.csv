@@ -1,0 +1,3 @@
+window_name,n_admission_lab_rows,n_drawn_by_charttime,n_not_stored_by_landmark,n_available,n_conflicting_same_day,n_no_record,n_not_stored_and_same_day_conflict,n_admissions_with_pending_result
+first,1100,948,1,750,197,152,0,1
+last,1100,948,47,735,166,152,24,16

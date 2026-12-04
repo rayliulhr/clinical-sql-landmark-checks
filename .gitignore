@@ -1,0 +1,13 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+
+# Downloaded MIMIC-IV demo files and the local DuckDB database.
+data/
+
+# Patient-level output. Aggregate CSVs in results/ are committed.
+results/cohort.csv
+results/cohort_screen.csv
+results/review_rows.csv
+results/lab_windows.csv

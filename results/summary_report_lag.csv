@@ -1,0 +1,6 @@
+lab_name,n_results,min_minutes_after_landmark,median_minutes_after_landmark,max_minutes_after_landmark
+all,47,1,29.0,448
+creatinine,15,1,21.0,448
+hemoglobin,8,13,44.0,328
+platelets,9,13,31.0,328
+sodium,15,1,21.0,448
